@@ -11,7 +11,9 @@ function today(){ const d=new Date(); return d.getFullYear()+'-'+(d.getMonth()+1
 function touchDay(){ const t=today(); if(S.last===t) return; const y=new Date(Date.now()-DAY); const ys=y.getFullYear()+'-'+(y.getMonth()+1)+'-'+y.getDate(); S.streak = (S.last===ys) ? S.streak+1 : 1; S.last=t; }
 function rec(id, ok){
   const now = Date.now(); const r = S.it[id] || {b:0,d:0,ok:0,ko:0,s:0};
-  if (ok) { r.b = Math.min(r.b+1, 5); r.ok++; r.d = now + INTERV[r.b]*DAY; S.xp += 10; }
+  // Une bonne réponse redonnée avant la date prévue ne fait pas monter de niveau : il faut du temps entre deux succès.
+  if (ok && r.b > 0 && now < r.d) { r.ok++; S.xp += 3; }
+  else if (ok) { r.b = Math.min(r.b+1, 5); r.ok++; r.d = now + INTERV[r.b]*DAY; S.xp += 10; }
   else { r.b = 0; r.ko++; r.d = now + 10*60000; S.xp += 2; }
   r.s = now; S.it[id] = r; touchDay(); save(); majXP();
 }
@@ -61,6 +63,9 @@ $('#back').addEventListener('click', home);
 const TILES = [
   ['quiz','Quiz express','10 questions, tes points faibles d’abord','M4 5h16v10H9l-5 4Z','#e0502f'],
   ['vf','Vrai ou faux','60 secondes chrono','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 4v5l3 2','#7c3aed'],
+  ['confs','Cours en conférence','Une histoire, des schémas, lus à voix haute','M4 5h16v11H4Zm8 11v4m-4 0h8M8 12l3-3 2 2 3-3','#0d5446'],
+  ['ecoute','À écouter','Podcasts et conférences sur internet','M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H5a1 1 0 0 1-1-1Zm16 0h-3v6h2a1 1 0 0 0 1-1Z','#7c3aed'],
+  ['schemas','Tous les schémas','Pour réviser d’un coup d’œil','M4 4h7v7H4Zm9 9h7v7h-7ZM11 7.5h5.5V13','#2563eb'],
   ['paires','Paires de mots','Relie chaque mot à sa définition','M4 6h7v5H4Zm9 7h7v5h-7ZM11 8.5h2v7h-2','#0f766e'],
   ['mot','Le mot juste','Écris et prononce les mots difficiles','M4 18 15 7l2 2L6 20H4Zm12-13 2-2 3 3-2 2','#b45309'],
   ['calc','Calculs','Perte de poids, IMC, besoins, sel','M6 3h12v18H6Zm2 3v3h8V6Zm0 6h2v2H8Zm4 0h2v2h-2Zm4 0v6h-2v-6ZM8 16h2v2H8Zm4 0h2v2h-2Z','#2563eb'],
@@ -117,7 +122,7 @@ function runQCM(title, list, fin, onEnd){
       app.querySelectorAll('.choice').forEach((x,j) => { x.disabled = true; if (ch[j].ok) x.classList.add('ok'); });
       if (!good) { b.classList.add('ko'); rates.push(q); } else score++;
       rec(q[0], good);
-      $('#fb').innerHTML = `<div class="expl ${good?'ok':'ko'}"><b>${good ? 'Bien joué.' : 'Pas tout à fait.'}</b>${esc(q[4])}</div>${memo(q[5])}${srcLine(q[6])}
+      $('#fb').innerHTML = `<div class="expl ${good?'ok':'ko'}"><b>${good ? 'Bien joué.' : 'Pas tout à fait.'}</b>${esc(q[4])}</div>${memo(q[5])}${dessinRepli(dessinPour(q[0], q[1]), !good)}${srcLine(q[6])}
         <button class="big alt" id="nx">${i+1<list.length ? 'Question suivante' : 'Voir mon score'}</button>`;
       $('#nx').onclick = () => { i++; i < list.length ? show() : end(); };
       $('#fb').scrollIntoView({behavior:'smooth', block:'nearest'});
@@ -224,7 +229,7 @@ function mot(){
     const rep = $('#in').value; if (!rep.trim()) return;
     const exact = rep.trim().toLowerCase() === v[0].toLowerCase(); const proche = norm(rep) === norm(v[0]);
     const good = exact || proche; rec('voc:'+v[0], good && indices < 2);
-    $('#fb').innerHTML = `<div class="expl ${good?'ok':'ko'}"><b>${exact ? 'Parfait.' : proche ? 'Presque : attention aux accents.' : 'Ce n’est pas ça.'}</b>Le mot est : <b>${esc(v[0])}</b><br>Pour le dire : ${esc(v[4])}</div>
+    $('#fb').innerHTML = `<div class="expl ${good?'ok':'ko'}"><b>${exact ? 'Parfait.' : proche ? 'Presque : attention aux accents.' : 'Ce n’est pas ça.'}</b>Le mot est : <b>${esc(v[0])}</b><br>Pour le dire : ${esc(v[4])}</div>${dessinRepli(DESSIN_MOT[v[0]], !good)}
       <div class="row"><button class="big ghost" id="ec">Écouter</button><button class="big alt" id="nx">Mot suivant</button></div>`;
     $('#ec').onclick = () => dire(v[0], 0.8);
     $('#nx').onclick = mot; $('#ok').disabled = true;
@@ -431,23 +436,7 @@ function fiche(t){
   const qs = QCM.filter(q => q[1] === t), vs = VOC.filter(v => v[1] === t);
   let sch = '';
   if (t === 'dig') { const {svg} = schemaTube(); sch = `<div class="card"><b>Le métro digestif</b><p class="muted small">Touche une station.</p>${svg}<div id="sti" class="memo" style="margin-top:8px">${BULB}<div>Touche une station pour voir ce qui s’y passe.</div></div></div>`; }
-  if (t === 'sang') sch = `<div class="card"><b>La boulangerie des globules rouges</b>
-    <svg class="fig" viewBox="0 0 360 190" role="img" aria-label="Boulangerie : petits et gros pains">
-      <rect x="10" y="20" width="340" height="60" rx="12" fill="#f2b23a" opacity=".25"/><text x="180" y="56" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">Moelle osseuse = la boulangerie</text>
-      <rect x="20" y="110" width="50" height="16" rx="8" fill="#c9843a"/><text x="45" y="150" text-anchor="middle" font-size="13" fill="currentColor">Sans farine</text><text x="45" y="168" text-anchor="middle" font-size="13" fill="currentColor">(fer) : petit</text>
-      <rect x="120" y="106" width="100" height="22" rx="11" fill="#c9843a"/><text x="170" y="150" text-anchor="middle" font-size="13" fill="currentColor">Normal</text>
-      <rect x="260" y="98" width="80" height="40" rx="20" fill="#c9843a"/><text x="300" y="150" text-anchor="middle" font-size="13" fill="currentColor">Sans coupe-pâte</text><text x="300" y="168" text-anchor="middle" font-size="13" fill="currentColor">(B9, B12) : gros</text>
-    </svg><p class="small">Microcytaire = carence en fer. Macrocytaire = carence en B9 ou B12. Le rein envoie l’EPO : la commande de pain.</p></div>`;
-  if (t === 'sp') sch = `<div class="card"><b>La baignoire de l’épidémiologie</b>
-    <svg class="fig" viewBox="0 0 340 200" role="img" aria-label="Baignoire : robinet incidence, eau prévalence, bonde guérisons et décès">
-      <path d="M40 80h260v50a40 40 0 0 1-40 40H80a40 40 0 0 1-40-40Z" fill="none" stroke="currentColor" stroke-width="4"/>
-      <path d="M44 105h252v25a36 36 0 0 1-36 36H80a36 36 0 0 1-36-36Z" fill="#2563eb" opacity=".35"/>
-      <path d="M70 20h40v14H84v18" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
-      <path d="M84 56v40" stroke="#2563eb" stroke-width="4" stroke-dasharray="5 5"/>
-      <text x="122" y="28" font-size="14" font-weight="700" fill="currentColor">Robinet = incidence</text><text x="122" y="46" font-size="13" fill="currentColor">(les nouveaux cas)</text>
-      <text x="170" y="145" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Eau = prévalence</text>
-      <circle cx="255" cy="168" r="6" fill="currentColor"/><text x="250" y="195" text-anchor="middle" font-size="13" fill="currentColor">Bonde = guérisons et décès</text>
-    </svg></div>`;
+  sch += dessinsDe(t).map(k => dessinCarte(k)).join('');
   const txt = [THEMES[t].nom + '.'].concat(vs.map(v => v[0] + ' : ' + v[2] + ' Image : ' + v[3])).concat(qs.map(q => q[4] + ' ' + (q[5] ? 'Image : ' + q[5] : '')));
   screen(THEMES[t].nom, `${sch}
     <div class="row" style="margin-bottom:14px"><button class="big alt" id="ecf">Écouter la fiche</button><button class="big ghost" id="stf">Stop</button></div>
@@ -457,6 +446,104 @@ function fiche(t){
   let stop = false; cleanup = () => { stop = true; try { speechSynthesis.cancel(); } catch(e){} };
   $('#ecf').onclick = async () => { stop = false; for (const p of txt) { if (stop) break; await dire(p); } };
   $('#stf').onclick = () => { stop = true; try { speechSynthesis.cancel(); } catch(e){} };
+}
+
+// ================= SCHÉMAS =================
+const dessinsDe = t => Object.keys(DESSINS).filter(k => DESSINS[k].th.includes(t));
+function dessinPour(id, t){ if (DESSIN_Q[id]) return DESSIN_Q[id]; if (id.startsWith('voc:')) return DESSIN_MOT[id.slice(4)]; return null; }
+function dessinRepli(k, ouvert){ return k && DESSINS[k] ? `<details class="dess" ${ouvert?'open':''}><summary>Voir le schéma : ${esc(DESSINS[k].t)}</summary>${DESSINS[k].f()}<p class="small">${esc(DESSINS[k].l)}</p></details>` : ''; }
+function dessinCarte(k){ const d = DESSINS[k]; return `<div class="card"><b>${esc(d.t)}</b><div style="margin:10px 0">${d.f()}</div><p class="small" style="margin:0">${esc(d.l)}</p></div>`; }
+function schemas(){
+  const ks = Object.keys(DESSINS).filter(k => DESSINS[k].th.some(inFocus));
+  screen('Tous les schémas', ks.length ? ks.map(k => dessinCarte(k)).join('') : '<p class="muted">Pas encore de schéma dans ce bloc. Choisis « Tout » sur l’accueil.</p>');
+}
+
+// ================= COURS EN CONFÉRENCE =================
+function faiblesse(t){ // nombre d'erreurs pas encore rattrapées dans un thème
+  const th = id => { const q = QCM.find(x => x[0] === id); if (q) return q[1];
+    if (id.startsWith('voc:')) return (VOC.find(x => 'voc:'+x[0] === id)||[])[1]; if (id.startsWith('vf:')) return (VF.find(x => 'vf:'+x[0] === id)||[])[1];
+    if (id.startsWith('o:')) return (ORDRES.find(x => 'o:'+x[0] === id)||[])[1]; return ''; };
+  return Object.entries(S.it).reduce((s,[id,r]) => s + (r.ko > 0 && r.b < 2 && th(id) === t ? r.ko : 0), 0);
+}
+const vu = id => (S.vu || {})[id];
+function marquer(id, v){ S.vu = Object.assign({}, S.vu); if (v) S.vu[id] = Date.now(); else delete S.vu[id]; save(); }
+function confs(){
+  const l = CONFS.slice().sort((a,b) => (vu('conf:'+a[0])?1:0) - (vu('conf:'+b[0])?1:0) || faiblesse(b[1]) - faiblesse(a[1]));
+  screen('Cours en conférence', `<p class="muted">Le téléphone raconte, le schéma s’affiche. Ça marche sans internet. Tes points les plus fragiles sont en haut.</p>
+    ${l.map(c => `<button class="tile" style="width:100%;margin-bottom:10px;min-height:0;border-left:6px solid ${colOf(c[1])}" data-c="${c[0]}"><b>${esc(c[2])}</b><span>${esc(c[3])}</span><span>${c[4].length} chapitres${vu('conf:'+c[0]) ? ' · Déjà écouté' : ''}</span></button>`).join('')}`);
+  app.querySelectorAll('[data-c]').forEach(b => b.onclick = () => conf(CONFS.find(c => c[0] === b.dataset.c)));
+}
+function conf(c){
+  let i = 0, joue = false, jeton = 0, nuit = false, lock = null; const ch = c[4], parle = 'speechSynthesis' in window;
+  screen(c[2], `<div class="prog"><span id="cn"></span><button class="chip" id="nu" style="min-height:44px">Écran sombre</button></div>
+    <div class="card"><div class="q" id="ct"></div><div id="cs"></div></div>
+    <div class="row" style="margin-bottom:14px"><button class="big ghost" id="pv">Précédent</button><button class="big" id="pl"></button><button class="big ghost" id="sv">Suivant</button></div>
+    <div class="card"><p id="cx" style="margin:0"></p></div><div id="cf"></div>
+    <p class="muted center small">En voiture : lance la lecture avant de démarrer, et ne touche plus l’écran.</p>`);
+  const tais = () => { jeton++; try { speechSynthesis.cancel(); } catch(e){} };
+  cleanup = () => { joue = false; tais(); try { lock && lock.release(); } catch(e){} };
+  function montre(){
+    $('#cn').textContent = 'Chapitre ' + (i+1) + ' / ' + ch.length; $('#ct').textContent = ch[i][0]; const d = DESSINS[ch[i][1]];
+    $('#cs').innerHTML = d.f(); $('#cx').innerHTML = ch[i][2].match(/[^.!?…]+[.!?…]+\s*/g).map((p,k) => `<span data-p="${k}">${esc(p)}</span>`).join('');
+    $('#pl').textContent = joue ? 'Pause' : 'Écouter'; $('#pv').disabled = i === 0; $('#sv').disabled = i === ch.length-1;
+  }
+  let ph = 0;
+  async function lire(){
+    const j = ++jeton;
+    while (joue && j === jeton) {
+      const ps = [...app.querySelectorAll('[data-p]')];
+      if (ph === 0) { await dire(ch[i][0] + '.', 0.98); if (j !== jeton) return; }
+      for (; ph < ps.length; ph++) {
+        ps.forEach((x,k) => x.classList.toggle('lit', k === ph)); const t = ps[ph].textContent.trim();
+        await dire(t, 0.98); if (j !== jeton) return;
+        await new Promise(r => setTimeout(r, t.endsWith('…') ? 2500 : 220)); if (j !== jeton) return;
+      }
+      ph = 0; ps.forEach(x => x.classList.remove('lit'));
+      if (i < ch.length-1) { i++; montre(); await new Promise(r => setTimeout(r, 900)); }
+      else { joue = false; montre(); fin(); }
+    }
+  }
+  function fin(){ marquer('conf:'+c[0], true); quizBtn(); }
+  function quizBtn(){ $('#cf').innerHTML = `<button class="big alt" id="qz" style="margin-bottom:14px">Quiz sur ce cours</button>`; $('#qz').onclick = () => quizConf(c); }
+  const va = n => { const etait = joue; tais(); i = n; ph = 0; joue = etait; montre(); if (joue) lire(); };
+  $('#pv').onclick = () => { if (i > 0) va(i-1); }; $('#sv').onclick = () => { if (i < ch.length-1) va(i+1); };
+  $('#pl').onclick = () => { if (!parle) { toast('Ce navigateur ne sait pas lire à voix haute. Le texte est écrit plus bas.'); return; }
+    if (joue) { joue = false; tais(); montre2(); } else { joue = true; montre2(); try { navigator.wakeLock && navigator.wakeLock.request('screen').then(l => lock = l).catch(()=>{}); } catch(e) {} lire(); } };
+  const montre2 = () => { $('#pl').textContent = joue ? 'Pause' : 'Écouter'; };
+  $('#nu').onclick = () => { nuit = !nuit; document.body.classList.toggle('night', nuit); $('#nu').textContent = nuit ? 'Écran clair' : 'Écran sombre'; };
+  montre(); quizBtn();
+}
+function quizConf(c){
+  const mots = VOC.filter(v => c[5].includes(v[0])).map(vocQuestion), qs = QCM.filter(q => c[6].includes(q[0]));
+  const reste = choose(QCM.filter(q => q[1] === c[1] && !c[6].includes(q[0])), q => q[0], q => q[7], Math.max(0, 10 - mots.length - qs.length));
+  runQCM('Quiz : ' + c[2], shuf(mots.concat(qs, reste)), () => quizConf(c));
+}
+
+// ================= À ÉCOUTER =================
+let filtreE = 'tout';
+function ecoute(){
+  const score = r => Math.max(...r[1].map(faiblesse));
+  const ths = [...new Set(ECOUTE.flatMap(r => r[1]))];
+  const l = ECOUTE.filter(r => filtreE === 'tout' || (filtreE === 'afaire' ? !vu('ec:'+r[0]) : r[1].includes(filtreE)))
+    .sort((a,b) => (vu('ec:'+a[0])?1:0) - (vu('ec:'+b[0])?1:0) || score(b) - score(a));
+  const reco = ECOUTE.filter(r => !vu('ec:'+r[0])).sort((a,b) => score(b) - score(a))[0];
+  const carte = r => `<div class="card"><div>${r[1].map(tag).join(' ')}</div><b>${esc(r[2])}</b>
+      <p class="small muted" style="margin:4px 0">${esc(r[3])}<br>${esc(r[5])} · ${esc(r[4])}</p><p style="margin:6px 0 10px">${esc(r[6])}</p>
+      ${r[8] ? `<p class="small expl" style="background:var(--img)">${esc(r[8])}</p>` : ''}
+      <a class="big alt lien" href="${esc(r[7])}" target="_blank" rel="noopener">${r[5] === 'À lire' ? 'Ouvrir la fiche' : r[5] === 'Vidéo' ? 'Regarder' : 'Écouter'}</a>
+      <div class="row" style="margin-top:10px"><button class="big ghost petit" data-v="${r[0]}">${vu('ec:'+r[0]) ? 'Fait ✓' : 'Marquer comme fait'}</button><button class="big ghost petit" data-q="${r[1][0]}">Quiz du thème</button></div></div>`;
+  screen('À écouter', `<p class="muted">Il faut internet pour ces liens. Écoute, puis fais le quiz du thème : c’est là que ça rentre.</p>
+    ${reco && score(reco) > 0 && filtreE === 'tout' ? `<div class="card hero"><h2 style="font-size:20px">Conseillé pour toi</h2><p style="margin:0">${esc(reco[2])} : tu as encore des erreurs à rattraper sur « ${esc(THEMES[reco[1].slice().sort((a,b) => faiblesse(b)-faiblesse(a))[0]].nom)} ».</p></div>` : ''}
+    <div class="chips">${[['tout','Tout'],['afaire','Pas encore fait']].concat(ths.map(t => [t, THEMES[t].nom])).map(([k,n]) => `<button class="chip ${filtreE===k?'on':''}" data-e="${k}">${esc(n)}</button>`).join('')}</div>
+    ${l.map(carte).join('') || '<p class="muted">Tu as tout fait ici. Bravo.</p>'}
+    <p class="muted small">Liste établie à partir des pages de présentation : personne n’a écouté ces contenus en entier pour les vérifier. En cas de doute, c’est la HAS, l’ANSES ou Santé publique France qui ont raison.</p>`);
+  app.querySelectorAll('[data-e]').forEach(b => b.onclick = () => { filtreE = b.dataset.e; ecoute(); });
+  app.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { const y = window.scrollY, k = 'ec:'+b.dataset.v; marquer(k, !vu(k)); b.textContent = vu(k) ? 'Fait ✓' : 'Marquer comme fait'; window.scrollTo(0, y); });
+  app.querySelectorAll('[data-q]').forEach(b => b.onclick = () => quizTheme(b.dataset.q));
+}
+function quizTheme(t){
+  const qs = choose(QCM.filter(q => q[1] === t), q => q[0], q => q[7], 7), vs = choose(VOC.filter(v => v[1] === t), v => 'voc:'+v[0], null, 3).map(vocQuestion);
+  runQCM('Quiz : ' + THEMES[t].nom, shuf(qs.concat(vs)), () => quizTheme(t));
 }
 
 // ================= PROGRESSION =================
@@ -495,7 +582,7 @@ function reglages(){
     $('#no').onclick = reglages; $('#yes').onclick = () => { S = {it:{}, xp:0, streak:0, last:'', focus:'all', delai:8, nbcar:15}; save(); majXP(); home(); }; };
 }
 
-const GO = {quiz, vf, paires, mot, calc, ordre, cas, soir:cartes, voiture, fiches, progres, reglages};
+const GO = {quiz, vf, paires, mot, calc, ordre, cas, soir:cartes, voiture, confs, ecoute, schemas, fiches, progres, reglages};
 majXP(); home();
 
 // Hors ligne : service worker (seulement en ligne sécurisée)

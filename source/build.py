@@ -1,12 +1,14 @@
 import json, shutil, os
 from PIL import Image, ImageDraw, ImageFont
-src='src'; out='dist'
+# À lancer depuis le dossier source : python3 build.py
+src='.'; out='..'
 shell=open(f'{src}/shell.html',encoding='utf-8').read()
 data=open(f'{src}/data.js',encoding='utf-8').read()
 app=open(f'{src}/app.js',encoding='utf-8').read()
-html=shell.replace('/*DATA*/',data).replace('/*APP*/',app)
+cours=open(f'{src}/cours.js',encoding='utf-8').read()
+html=shell.replace('/*COURS*/',cours).replace('/*DATA*/',data).replace('/*APP*/',app)
 open(f'{out}/index.html','w',encoding='utf-8').write(html)
-VERSION='v1'
+VERSION='v2'
 man={"name":"Mon BTS Diét","short_name":"BTS Diét","description":"Révisions ludiques du BTS Diététique et nutrition, hors ligne","start_url":"./","scope":"./","display":"standalone","orientation":"portrait","background_color":"#f6f7f4","theme_color":"#0d5446","lang":"fr",
  "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}
 open(f'{out}/manifest.webmanifest','w',encoding='utf-8').write(json.dumps(man,ensure_ascii=False,indent=1))
